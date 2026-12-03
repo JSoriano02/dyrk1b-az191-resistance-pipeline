@@ -1,6 +1,5 @@
 process REDOCK_VALIDATION {
     label 'gpu_intensive'
-    conda 'conda-forge::meeko conda-forge::pdb-tools'
     publishDir "${params.outdir}/00_validation", mode: 'copy'
 
     input:

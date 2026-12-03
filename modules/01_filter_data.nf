@@ -1,6 +1,5 @@
 process FILTER_MUTATIONS {
     // Instruct Nextflow to use Conda to install pandas automatically
-    conda 'conda-forge::pandas'
 
     input:
     path gdc_tsv
@@ -11,6 +10,6 @@ process FILTER_MUTATIONS {
     script:
     """
     # Nextflow automatically finds filter_mutations.py in the bin/ folder
-    filter_mutations.py -i ${gdc_tsv} -o filtered_mutations.csv -n 3
+    filter_mutations.py -i ${gdc_tsv} -o filtered_mutations.csv -n ${params.top_mutations}
     """
 }

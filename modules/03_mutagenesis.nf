@@ -1,5 +1,4 @@
 process FOLDX_MUTAGENESIS {
-    conda 'conda-forge::python=3.10 conda-forge::pandas'
     publishDir "${params.outdir}/03_mutants", mode: 'copy'
 
     input:
@@ -26,10 +25,12 @@ process FOLDX_MUTAGENESIS {
         exit 1
     fi
 
-    # 4. Verify and copy rotabase.txt
-    ROTABASE_PATH="/home/wormi/software/rotabase.txt"
+    # 4. Verify and copy rotabase.txt (path configurable via params.rotabase)
+    ROTABASE_PATH="${params.rotabase}"
     if [ ! -f "\$ROTABASE_PATH" ]; then
-        echo "Critical Error: rotabase.txt not found in \${ROTABASE_PATH}"
+        echo "Critical Error: rotabase.txt not found at \${ROTABASE_PATH}"
+        echo "FoldX 4 requires rotabase.txt. Set its location with:"
+        echo "    nextflow run main.nf --rotabase /path/to/rotabase.txt"
         exit 1
     fi
     cp "\$ROTABASE_PATH" ./rotabase.txt

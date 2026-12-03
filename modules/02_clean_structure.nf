@@ -1,5 +1,4 @@
 process CLEAN_STRUCTURE {
-    conda 'conda-forge::python=3.10'
     publishDir "${params.outdir}/02_cleaned", mode: 'copy'
 
     input:

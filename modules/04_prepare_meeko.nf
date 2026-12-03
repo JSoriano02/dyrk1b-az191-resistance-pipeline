@@ -1,6 +1,4 @@
 process PREPARE_MEEKO {
-    // Added pdb-tools to the conda environment to fix FoldX PDB formatting
-    conda 'conda-forge::meeko conda-forge::pdb-tools'
     publishDir "${params.outdir}/04_prepared", mode: 'copy'
 
     input:

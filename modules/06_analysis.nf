@@ -1,5 +1,4 @@
 process EXTRACT_AND_REPORT {
-    conda 'conda-forge::python=3.10 conda-forge::prolif conda-forge::scipy conda-forge::matplotlib'
     publishDir "${params.outdir}/06_analysis", mode: 'copy'
 
     input:

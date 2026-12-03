@@ -106,7 +106,8 @@ def main():
         sys.exit(
             f"\n[ERROR] Docking validation FAILED: RMSD = {rmsd:.3f} Å > {args.threshold:.1f} Å.\n"
             "The docking protocol does not reproduce the crystallographic pose.\n"
-            "Check the bounding box coordinates (box_x/y/z) or increase exhaustiveness."
+            "Check that --autobox_ligand picked up the right crystallographic ligand\n"
+            "(params.ligand_resname) or increase params.exhaustiveness."
         )
 
 

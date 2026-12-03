@@ -497,9 +497,10 @@ def generate_ddg_plot(
     bars = ax.bar(variants, means, yerr=sds, color=colors,
                   capsize=6, alpha=0.82, edgecolor="black", linewidth=0.8)
 
-    ax.axhline(y=0, color="black", linewidth=1.2, linestyle="-", label="WT (reference)")
+    threshold_str = f"{stability_threshold}".replace(".", ",")
+    ax.axhline(y=0, color="black", linewidth=1.2, linestyle="-", label="WT (referencia)")
     ax.axhline(y= stability_threshold, color="gray", linewidth=1.0, linestyle="--",
-               label=f"Threshold ±{stability_threshold} kcal/mol")
+               label=f"Umbral ±{threshold_str} kcal/mol")
     ax.axhline(y=-stability_threshold, color="gray", linewidth=1.0, linestyle="--")
 
     # Asterisk above significant bars
@@ -509,16 +510,20 @@ def generate_ddg_plot(
             ax.text(bar.get_x() + bar.get_width() / 2, y_pos, "*",
                     ha="center", va="bottom", fontsize=16, color="black")
 
-    ax.set_xlabel("Variant", fontsize=12)
-    ax.set_ylabel("ΔΔG folding (kcal/mol)", fontsize=12)
-    ax.set_title("Effect of mutations on DYRK1B stability (FoldX)", fontsize=13)
+    ax.set_xlabel("Variante", fontsize=12)
+    ax.set_ylabel("ΔΔG de plegamiento (kcal/mol)", fontsize=12)
+    ax.set_title("Efecto de las mutaciones sobre la estabilidad de DYRK1B (FoldX)", fontsize=13)
     ax.legend(fontsize=10)
     ax.tick_params(axis="x", labelsize=11)
 
+    # Use a decimal comma (Spanish locale convention) on the y-axis ticks.
+    from matplotlib.ticker import FuncFormatter
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: ("%g" % x).replace(".", ",")))
+
     from matplotlib.patches import Patch
     legend_elements = [
-        Patch(facecolor="#d62728", label="Significant (p < 0.05)"),
-        Patch(facecolor="#1f77b4", label="Not significant"),
+        Patch(facecolor="#d62728", label="Significativa (p < 0,05)"),
+        Patch(facecolor="#1f77b4", label="No significativa"),
     ]
     ax.legend(handles=legend_elements + ax.get_legend_handles_labels()[0][:2], fontsize=10)
 

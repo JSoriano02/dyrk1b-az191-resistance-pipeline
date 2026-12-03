@@ -9,6 +9,11 @@ bin/gnina
 MEJORAS_CLAUDE_CODE.md
 CLAUDE.md
 
+# Artefactos de Python y pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
 # Archivos de sistema y editores
 .DS_Store
 .vscode/

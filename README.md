@@ -1,5 +1,7 @@
 # Predicting the Effect of DYRK1B Mutations on AZ191 Inhibitor Binding
 
+[![tests](https://github.com/JSoriano02/dyrk1b-az191-resistance-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/JSoriano02/dyrk1b-az191-resistance-pipeline/actions/workflows/tests.yml)
+
 > A reproducible **Nextflow** pipeline that combines *in silico* mutagenesis (**FoldX**) and molecular docking (**GNINA**) to predict how point mutations in the kinase **DYRK1B** affect the binding affinity of the inhibitor **AZ191**.
 
 This repository contains the code developed for a **Master's Thesis (Trabajo de Fin de Máster, TFM)**.
@@ -23,6 +25,7 @@ This repository contains the code developed for a **Master's Thesis (Trabajo de 
 - [Outputs and how to read them](#outputs-and-how-to-read-them)
 - [Key results](#key-results)
 - [Methodological notes](#methodological-notes)
+- [Tests](#tests)
 - [Reproducibility](#reproducibility)
 - [Authorship](#authorship)
 
@@ -128,7 +131,9 @@ dyrk1b-az191-resistance-pipeline/
 │   ├── AZ191.sdf
 │   └── DYRK1B_mutations.tsv
 ├── results/                   # Pipeline outputs (NOT version-controlled)
+├── tests/                     # Unit tests for the helper scripts (pytest)
 ├── docs/img/                  # Figures referenced by this README
+├── .github/workflows/         # CI: runs the test suite on every push
 ├── main.nf                    # Main workflow definition
 ├── nextflow.config            # Resources, parameters, profiles
 ├── environment.yml            # Conda environment (pinned dependency versions)
@@ -144,7 +149,7 @@ Each Nextflow process delegates its actual work to a Python script in `bin/` (Ne
 | Script | Called by | What it does |
 |--------|-----------|--------------|
 | `filter_mutations.py` | `FILTER_MUTATIONS` | Reads the GDC mutation TSV, keeps only **missense** variants, restricts them to the DYRK1B kinase domain (residues 78–442), sorts by the number of affected cases and writes the top *N* (`-n`, default 3) to `filtered_mutations.csv`. |
-| `clean_pdb_foldx.py` | `CLEAN_STRUCTURE` | Strict PDB cleaner for FoldX 4: keeps only the first chain and the primary alternate conformation, maps modified residues to their standard counterparts (e.g. `PTR`→`TYR`, `SEP`→`SER`, `TPO`→`THR`, `MSE`→`MET`, `CSO`→`CYS`), drops any remaining non-standard molecules and pads every line to a strict 80-column width. |
+| `clean_pdb_foldx.py` | `CLEAN_STRUCTURE` | Strict PDB cleaner for FoldX 4: keeps only the first chain and the primary alternate conformation, discards every `HETATM` record — ligand, waters, metal ions and modified residues such as `PTR` alike, since the PDB format stores all of them as heteroatoms — and pads every line to a strict 80-column width. |
 | `run_foldx.py` | `FOLDX_MUTAGENESIS` | Runs FoldX `RepairPDB` on the WT and then `BuildModel` for each mutation with `--runs` replicas (default 5). Parses the `Dif_` output into per-mutation replicate CSVs (`*_ddg_replicas.csv`), aggregates mean ± SD into `foldx_ddg_summary.csv`, and renames the replicate models to the `*_mutant.pdb` pattern expected downstream. |
 | `calc_rmsd.py` | `REDOCK_VALIDATION` | Computes the RMSD between the best redocked pose and the crystallographic reference ligand using RDKit `GetBestRMS` (heavy atoms only, symmetry-aware). Assigns bond orders from the ligand template, writes `redocking_validation.txt` and **exits with an error if RMSD exceeds the threshold**, halting the pipeline. |
 | `generate_report.py` | `EXTRACT_AND_REPORT` | Parses GNINA Vina/CNN scores, aggregates docking replicas, runs the ProLIF interaction analysis, classifies each mutation (stability / binding / both / neither), runs the FoldX replica statistics (Shapiro-Wilk + t-test/Wilcoxon) and emits the Markdown report, the ΔΔG plot, the interactions table and the ChimeraX visualisation script. |
@@ -165,7 +170,7 @@ Each Nextflow process delegates its actual work to a Python script in `bin/` (Ne
 | SciPy / pandas / matplotlib | Statistics and plotting | |
 | Python >= 3.10 | Helper scripts | |
 
-> **FoldX** requires a free academic licence and must be installed manually and available on the `PATH`. Its `rotabase.txt` data file is currently referenced by an absolute path in `modules/03_mutagenesis.nf`; adjust that path to point to your local copy.
+> **FoldX** requires a free academic licence and must be installed manually and available on the `PATH`. Point the pipeline at its `rotabase.txt` with `--rotabase /path/to/rotabase.txt`, or set the `ROTABASE` environment variable; by default it is looked up in the project root.
 >
 > **Graphviz** is optional; install it if you want Nextflow to render the execution DAG and HTML reports (`sudo apt install graphviz`).
 
@@ -186,7 +191,7 @@ curl -s https://get.nextflow.io | bash
 #    versions are documented in environment.yml
 ```
 
-FoldX and its `rotabase.txt` must be installed separately; adjust the `rotabase.txt` path in `modules/03_mutagenesis.nf`.
+FoldX and its `rotabase.txt` must be installed separately. Tell the pipeline where `rotabase.txt` lives with `--rotabase`, or export `ROTABASE`.
 
 ---
 
@@ -216,7 +221,7 @@ All three inputs come from public databases and can be re-downloaded exactly as 
 
 ### What each input is used for
 
-- **The complex PDB** plays two distinct roles. `CLEAN_STRUCTURE` strips it down to the bare wild-type protein (chain A only, canonical residues only) for FoldX, while the *untouched* original file is passed separately to `REDOCK_VALIDATION` and `DOCKING_GNINA`, which extract the crystallographic ligand from it (`HETATM` records matching `params.ligand_resname`, default `QS0`) to serve as the RMSD reference pose and as the `--autobox_ligand` box centre. The crystal pose is therefore **derived inside the pipeline** — `crystal_ligand.pdb` is not an input you need to supply.
+- **The complex PDB** plays two distinct roles. `CLEAN_STRUCTURE` strips it down to the bare wild-type protein (first chain only, canonical residues only) for FoldX, while the *untouched* original file is passed separately to `REDOCK_VALIDATION` and `DOCKING_GNINA`, which extract the crystallographic ligand from it (`HETATM` records matching `params.ligand_resname`, default `QS0`) to serve as the RMSD reference pose and as the `--autobox_ligand` box centre. The crystal pose is therefore **derived inside the pipeline** — `crystal_ligand.pdb` is not an input you need to supply.
 - **The ligand SDF** is the molecule that actually gets docked, and the bond-order template for the RMSD calculation. Note that the PubChem conformer is a *free* molecule centred near the origin, with no relation to the binding-site coordinates — which is precisely why the search box is defined from the crystallographic ligand rather than from this file.
 - **The mutations TSV** must keep the GDC column names (`consequence`, `protein_change`, `num_ssm_affected_cases`), since `filter_mutations.py` reads them directly. The selection applied to it is a three-step chain, reproducible from any equivalent export:
 
@@ -254,6 +259,8 @@ Defined in `nextflow.config` and overridable from the command line (`--parameter
 | `ligand` | `${raw_dir}/AZ191.sdf` | AZ191 ligand structure (SDF). |
 | `mutations_tsv` | `${raw_dir}/DYRK1B_mutations.tsv` | GDC mutation table (defined in `main.nf`). |
 | `ligand_resname` | `QS0` | Residue name of the crystallographic ligand. |
+| `rotabase` | `$ROTABASE` or `${projectDir}/rotabase.txt` | Location of the FoldX `rotabase.txt` data file. |
+| `top_mutations` | `3` | Number of most frequent missense mutations to analyse. |
 | `foldx_runs` | `5` | FoldX replicates per mutation. |
 | `seed` | `42` | Random seed for GNINA (reproducibility). |
 | `exhaustiveness` | `16` | GNINA search exhaustiveness. |
@@ -262,7 +269,7 @@ Defined in `nextflow.config` and overridable from the command line (`--parameter
 | `ddg_stability_threshold` | `0.5` | abs(delta-delta-G) relevance threshold (kcal/mol). |
 | `delta_affinity_threshold` | `0.5` | abs(delta-affinity) relevance threshold (kcal/mol). |
 
-**Docking box.** The search box is defined automatically via GNINA's `--autobox_ligand` (with `--autobox_add 4`) around the crystallographic ligand position. The **same box strategy is applied consistently** in both the redocking validation (`REDOCK_VALIDATION`) and the mutant docking (`DOCKING_GNINA`), so the validated protocol is exactly the one used to produce the mutant results. The legacy `box_x/y/z` and `box_size` parameters that remain in `nextflow.config` are **no longer used** by the docking processes and are kept only for reference.
+**Docking box.** The search box is defined automatically via GNINA's `--autobox_ligand` (with `--autobox_add 4`) around the crystallographic ligand position. The **same box strategy is applied consistently** in both the redocking validation (`REDOCK_VALIDATION`) and the mutant docking (`DOCKING_GNINA`), so the validated protocol is exactly the one used to produce the mutant results.
 
 > Resources (executor, CPUs, memory) and the `gpu_intensive` label (`maxForks = 1`, tuned for a 6 GB GPU) are also set in `nextflow.config`.
 
@@ -324,6 +331,21 @@ Produced by the pipeline as `results/06_analysis/ddg_stability_plot.png`; the co
 - **Docking validation.** Before trusting any mutant result, the protocol is validated by redocking the native ligand and checking RMSD < 2 Å against the crystallographic pose (achieved: ≈ 0.27 Å).
 - **Consistent, robust box definition.** Both the validation and the mutant docking use `--autobox_ligand` centred on the crystallographic ligand, rather than hardcoded coordinates. This guarantees that the validated protocol matches the production protocol and avoids artefacts from a free ligand centred at the origin.
 - **Pose confidence.** The GNINA CNN score is reported alongside the Vina affinity so that the reliability of each docked pose can be assessed, not just its predicted energy.
+
+---
+
+## Tests
+
+The helper scripts in `bin/` carry a unit-test suite that runs without FoldX, GNINA, a GPU or any input data, so it executes anywhere in under a second:
+
+```bash
+pip install pytest pandas
+pytest tests/ -v
+```
+
+It covers the pure logic where silent errors hide: residue-number parsing from GDC `protein_change` strings, the PDB cleaning rules, parsing of FoldX `Dif_` output, the mean ± SD aggregation and chain detection. Several tests are deliberately written as **behaviour locks** rather than correctness checks — `test_discards_every_hetatm_record` fails if someone makes the cleaner back-convert modified residues, because that would change the structure FoldX sees and therefore the published results, even though the change looks harmless in a diff.
+
+What is *not* tested is the scientific output of FoldX and GNINA themselves: those need a licence, a GPU and minutes per run, and their correctness is addressed instead by the redocking validation gate described above. [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs the suite on Python 3.10 and 3.12 on every push.
 
 ---
 

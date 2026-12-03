@@ -3,6 +3,26 @@ import pandas as pd
 import argparse
 import re
 
+# DYRK1B kinase domain boundaries resolved in the reference crystal structure
+KINASE_DOMAIN_START = 78
+KINASE_DOMAIN_END = 442
+
+
+def extract_position(change_str) -> int:
+    """
+    Extracts the residue number from a GDC 'protein_change' value.
+
+    GDC writes these as two whitespace-separated fields, e.g. "DYRK1B p.E112K",
+    so the residue number is the first run of digits in the second field.
+    Returns -1 when no position can be read, which excludes the row downstream.
+    """
+    parts = str(change_str).split()
+    if len(parts) > 1:
+        match = re.search(r'\d+', parts[1])
+        return int(match.group()) if match else -1
+    return -1
+
+
 def filter_gdc_mutations(input_tsv, output_csv, top_n=3):
     # 1. Load the raw GDC TSV file
     df = pd.read_csv(input_tsv, sep='\t')
@@ -11,18 +31,11 @@ def filter_gdc_mutations(input_tsv, output_csv, top_n=3):
     df_missense = df[df['consequence'].str.contains('Missense', case=False, na=False)].copy()
     
     # 3. Extract the amino acid position from the 'protein_change' column
-    def extract_position(change_str):
-        parts = str(change_str).split()
-        if len(parts) > 1:
-            # Search for the first sequence of digits in the second word 
-            match = re.search(r'\d+', parts[1])
-            return int(match.group()) if match else -1
-        return -1
-        
     df_missense['AA_Position'] = df_missense['protein_change'].apply(extract_position)
     
     # 4. Filter by the DYRK1B kinase domain boundaries (residues 78 to 442)
-    df_domain = df_missense[(df_missense['AA_Position'] >= 78) & (df_missense['AA_Position'] <= 442)].copy()
+    df_domain = df_missense[(df_missense['AA_Position'] >= KINASE_DOMAIN_START) &
+                            (df_missense['AA_Position'] <= KINASE_DOMAIN_END)].copy()
     
     # 5. Extract the number of affected patients using the exact GDC column name
     df_domain['Patient_Count'] = df_domain['num_ssm_affected_cases'].fillna(0).astype(int)
