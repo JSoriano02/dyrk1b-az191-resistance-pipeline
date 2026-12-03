@@ -17,9 +17,11 @@ This repository contains the code developed for a **Master's Thesis (Trabajo de 
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Input data](#input-data)
+- [Getting the input data](#getting-the-input-data)
 - [Running the pipeline](#running-the-pipeline)
 - [Configuration parameters](#configuration-parameters)
 - [Outputs and how to read them](#outputs-and-how-to-read-them)
+- [Key results](#key-results)
 - [Methodological notes](#methodological-notes)
 - [Reproducibility](#reproducibility)
 - [Authorship](#authorship)
@@ -106,7 +108,7 @@ flowchart TD
 ## Repository structure
 
 ```
-TFM/
+dyrk1b-az191-resistance-pipeline/
 ├── bin/                       # Python helper scripts called by the processes
 │   ├── filter_mutations.py    #   Filter GDC missense mutations within the kinase domain
 │   ├── clean_pdb_foldx.py     #   Strict PDB cleaner for FoldX 4 compatibility
@@ -121,11 +123,12 @@ TFM/
 │   ├── 04_prepare_meeko.nf
 │   ├── 05_docking_gnina.nf
 │   └── 06_analysis.nf
-├── raw_data/                  # Input data (NOT version-controlled)
+├── raw_data/                  # Input data (NOT version-controlled — see "Getting the input data")
 │   ├── DYRK1B_AZ191_complex.pdb
 │   ├── AZ191.sdf
 │   └── DYRK1B_mutations.tsv
-├── results/                   # Pipeline outputs
+├── results/                   # Pipeline outputs (NOT version-controlled)
+├── docs/img/                  # Figures referenced by this README
 ├── main.nf                    # Main workflow definition
 ├── nextflow.config            # Resources, parameters, profiles
 ├── environment.yml            # Conda environment (pinned dependency versions)
@@ -172,8 +175,8 @@ Each Nextflow process delegates its actual work to a Python script in `bin/` (Ne
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/JSoriano02/TFM.git
-cd TFM
+git clone https://github.com/JSoriano02/dyrk1b-az191-resistance-pipeline.git
+cd dyrk1b-az191-resistance-pipeline
 
 # 2. Install Nextflow if needed
 curl -s https://get.nextflow.io | bash
@@ -198,6 +201,32 @@ The pipeline expects the following files in `raw_data/`:
 | `DYRK1B_mutations.tsv` | GDC-format mutation table (columns `consequence`, `protein_change`, `num_ssm_affected_cases`, …) from which the top missense mutations are selected. |
 
 These files are **not included** in the repository. The crystallographic ligand is identified internally by its residue name (`QS0`); the complex also contains manganese ions (`MN`) and a phosphotyrosine residue (`PTR`), which are filtered out when the ligand is extracted.
+
+---
+
+## Getting the input data
+
+All three inputs come from public databases and can be re-downloaded exactly as used here. Place them in `raw_data/` under the filenames above (or override the corresponding parameter).
+
+| File | Source | How to obtain it |
+|------|--------|------------------|
+| `DYRK1B_AZ191_complex.pdb` | **RCSB PDB, entry [`8C2Z`](https://www.rcsb.org/structure/8C2Z)** — crystal structure of the DYRK1B–AZ191 complex, 1.91 Å resolution. | Download the entry in **PDB format** and save it under this name. |
+| `AZ191.sdf` | **PubChem, [CID 72716071](https://pubchem.ncbi.nlm.nih.gov/compound/72716071)** (AZ191, C₂₄H₂₇N₇O) — computed **3D conformer**. | Download the 3D conformer as **SDF** (the file used here carries `PUBCHEM_COMPOUND_CID 72716071`). |
+| `DYRK1B_mutations.tsv` | **[GDC Data Portal](https://portal.gdc.cancer.gov/)** (Genomic Data Commons, NCI) — somatic mutations in *DYRK1B* across cancer patients, 161 records at the time of the analysis. | Search the gene **DYRK1B**, open its mutations table and export it as **TSV**. |
+
+### What each input is used for
+
+- **The complex PDB** plays two distinct roles. `CLEAN_STRUCTURE` strips it down to the bare wild-type protein (chain A only, canonical residues only) for FoldX, while the *untouched* original file is passed separately to `REDOCK_VALIDATION` and `DOCKING_GNINA`, which extract the crystallographic ligand from it (`HETATM` records matching `params.ligand_resname`, default `QS0`) to serve as the RMSD reference pose and as the `--autobox_ligand` box centre. The crystal pose is therefore **derived inside the pipeline** — `crystal_ligand.pdb` is not an input you need to supply.
+- **The ligand SDF** is the molecule that actually gets docked, and the bond-order template for the RMSD calculation. Note that the PubChem conformer is a *free* molecule centred near the origin, with no relation to the binding-site coordinates — which is precisely why the search box is defined from the crystallographic ligand rather than from this file.
+- **The mutations TSV** must keep the GDC column names (`consequence`, `protein_change`, `num_ssm_affected_cases`), since `filter_mutations.py` reads them directly. The selection applied to it is a three-step chain, reproducible from any equivalent export:
+
+  | Step | Filter | In | Out |
+  |------|--------|----|-----|
+  | 1 | Missense variants only | 161 | 95 |
+  | 2 | Within the resolved kinase domain (residues 78–442) | 95 | 62 |
+  | 3 | Top 3 by number of affected patients | 62 | 3 |
+
+  This yielded the three variants analysed here: **E112K** (5 patients), **E243K** (2) and **S115L** (2). Because step 3 ranks by recurrence in a live database, a later GDC export may select a different set.
 
 ---
 
@@ -256,6 +285,34 @@ After a successful run, `results/` contains numbered subdirectories that mirror 
 | `visualize_interactions.cxc` | `06_analysis/` | ChimeraX command script to visualise the docked poses and receptor-ligand H-bonds. |
 
 **Reading suggestion:** the WT structure is the reference row in every table. The *change* in affinity for each mutant relative to the WT is the key comparison — a positive delta-affinity means weaker binding. The **CNN score** indicates how confident the model is that a pose resembles a native binding mode (values near 1 = high confidence); it should be checked to confirm that mutant poses are reliable. Combine binding affinity with the FoldX delta-delta-G to determine whether a mutation acts on stability, on binding, or on both.
+
+---
+
+## Key results
+
+The figures below are those obtained with the inputs described above (PDB `8C2Z`, PubChem CID 72716071, GDC export of 161 *DYRK1B* mutations) on the pipeline as committed here.
+
+### Protocol validation
+
+Redocking the crystallographic AZ191 onto the wild-type receptor reproduced the experimental pose to **RMSD = 0.266 Å**, far inside the 2 Å acceptance criterion. Since the validation and the mutant runs share the same box-definition strategy, this control vouches for every docking that follows it — and because `REDOCK_VALIDATION` gates the rest of the workflow, a protocol that failed this check would have stopped the run instead of producing results.
+
+### Mutation classification
+
+Crossing the two axes of the analysis — folding stability (FoldX ΔΔG) and binding affinity (GNINA Δaffinity) — assigns each variant the mechanism by which it affects the target. Positive ΔΔG means destabilisation; positive Δaffinity means weaker binding; the relevance threshold is 0.5 kcal/mol on both axes.
+
+| Mutation | ΔΔG (kcal/mol) | Δaffinity (kcal/mol) | Category |
+|----------|----------------|----------------------|----------|
+| E112K | −0.44 | +1.33 | Binding only |
+| E243K | −0.28 | +1.17 | Binding only |
+| S115L | **+1.86** | +1.49 | **Stability and binding** |
+
+All three variants weaken AZ191 binding past the threshold, so binding is affected across the board; **S115L is the only one that also destabilises the fold**, and does so decisively. The two negative ΔΔG values fall within FoldX's own characteristic error, which is what supports reading them as "no relevant effect on stability" rather than as mild stabilisation — E243K is the instructive case here, statistically significant (*p* = 0.0007) yet an order of magnitude below biological relevance. Replicate scatter was small throughout (SD 0.02–0.10 kcal/mol for ΔΔG, 0.11–0.25 for affinity), and the CNN pose-confidence scores stayed high in every mutant (0.87–0.90, against 0.98 for the wild type): the mutations do not shut the inhibitor out of the pocket, they weaken the interaction once it is there.
+
+### Stability plot
+
+![Change in folding stability (ΔΔG) per mutation, mean of five FoldX replicates with standard deviation as error bars](docs/img/ddg_stability_plot.png)
+
+Produced by the pipeline as `results/06_analysis/ddg_stability_plot.png`; the copy rendered above lives in `docs/img/` so that it displays here, since `results/` is not version-controlled. Bars are coloured by statistical significance against H₀: ΔΔG = 0, error bars are the SD over the five replicates, and the dashed lines mark the ±0.5 kcal/mol relevance band. *(Axis labels are in Spanish, as generated for the thesis.)*
 
 ---
 
