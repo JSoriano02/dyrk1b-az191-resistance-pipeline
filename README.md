@@ -10,6 +10,7 @@ This repository contains the code developed for a **Master's Thesis (Trabajo de 
 
 ## Table of contents
 
+- [Quick start](#quick-start)
 - [Overview](#overview)
 - [Biological background](#biological-background)
 - [Scientific approach](#scientific-approach)
@@ -28,6 +29,52 @@ This repository contains the code developed for a **Master's Thesis (Trabajo de 
 - [Tests](#tests)
 - [Reproducibility](#reproducibility)
 - [Authorship](#authorship)
+
+---
+
+## Quick start
+
+Everything below runs from a clean clone. The two pieces that cannot be scripted
+are **FoldX**, which needs an academic licence, and **GNINA**, which needs a
+CUDA GPU — see [Requirements](#requirements) for both.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/JSoriano02/dyrk1b-az191-resistance-pipeline.git
+cd dyrk1b-az191-resistance-pipeline
+
+# 2. Create the Conda environment (optional, see note below)
+conda env create -f environment.yml
+conda activate tfm_dyrk1b
+
+# 3. Download the three input files into raw_data/
+bash bin/fetch_data.sh
+
+# 4. Run the pipeline, pointing it at your FoldX rotabase.txt
+nextflow run main.nf --rotabase /path/to/rotabase.txt
+```
+
+Read the results in this order: `results/00_validation/redocking_validation.txt`
+first, for the RMSD of the redocking control, then
+`results/06_analysis/thermodynamic_report.md` for the mutation results. A run that
+produced the second one necessarily passed the first, since the validation gates
+everything downstream of it. The [Outputs](#outputs-and-how-to-read-them) section
+covers the rest.
+
+A few things worth knowing before you start:
+
+- **Step 2 is optional for the run itself.** Every process resolves its own
+  environment from `environment.yml` (`conda.enabled = true`), so Nextflow builds
+  it whether or not you do. Create it by hand when you want the same packages in
+  your own shell — to run the tests, or to call a script in `bin/` directly.
+- **`bin/fetch_data.sh` never overwrites.** Files already in `raw_data/` are kept,
+  because the published results come from one specific GDC export and re-fetching
+  it can change which variants rank highest. Pass `--force` to replace them.
+- **The GDC step can fail on its own.** If the API is unreachable or its schema has
+  moved, the script downloads the other two inputs, prints the exact steps to
+  export the table by hand, and exits non-zero.
+- **`-resume` picks up where an interrupted run stopped**, so a failed late stage
+  does not cost you the docking again.
 
 ---
 
@@ -113,6 +160,8 @@ flowchart TD
 ```
 dyrk1b-az191-resistance-pipeline/
 ├── bin/                       # Python helper scripts called by the processes
+│   ├── fetch_data.sh          #   Download the three inputs into raw_data/
+│   ├── fetch_gdc_mutations.py #     ... its GDC step (rebuilds the mutation table)
 │   ├── filter_mutations.py    #   Filter GDC missense mutations within the kinase domain
 │   ├── clean_pdb_foldx.py     #   Strict PDB cleaner for FoldX 4 compatibility
 │   ├── run_foldx.py           #   FoldX replicate execution + delta-delta-G aggregation
@@ -144,10 +193,12 @@ dyrk1b-az191-resistance-pipeline/
 
 ### Helper scripts (`bin/`)
 
-Each Nextflow process delegates its actual work to a Python script in `bin/` (Nextflow exposes this directory on the `PATH` automatically):
+Each Nextflow process delegates its actual work to a script in `bin/` (Nextflow exposes this directory on the `PATH` automatically). The first two entries are the exception: they prepare the inputs and are run by hand, once, before the first `nextflow run`.
 
 | Script | Called by | What it does |
 |--------|-----------|--------------|
+| `fetch_data.sh` | — (run by hand) | Downloads the three inputs into `raw_data/`, validating each file before saving it and keeping any that is already there. |
+| `fetch_gdc_mutations.py` | `fetch_data.sh` | Rebuilds the GDC mutation table: one row per somatic mutation in the gene with its canonical-transcript consequence, and the number of distinct affected cases aggregated from `/ssm_occurrences`. Standard library only. |
 | `filter_mutations.py` | `FILTER_MUTATIONS` | Reads the GDC mutation TSV, keeps only **missense** variants, restricts them to the DYRK1B kinase domain (residues 78–442), sorts by the number of affected cases and writes the top *N* (`-n`, default 3) to `filtered_mutations.csv`. |
 | `clean_pdb_foldx.py` | `CLEAN_STRUCTURE` | Strict PDB cleaner for FoldX 4: keeps only the first chain and the primary alternate conformation, discards every `HETATM` record — ligand, waters, metal ions and modified residues such as `PTR` alike, since the PDB format stores all of them as heteroatoms — and pads every line to a strict 80-column width. |
 | `run_foldx.py` | `FOLDX_MUTAGENESIS` | Runs FoldX `RepairPDB` on the WT and then `BuildModel` for each mutation with `--runs` replicas (default 5). Parses the `Dif_` output into per-mutation replicate CSVs (`*_ddg_replicas.csv`), aggregates mean ± SD into `foldx_ddg_summary.csv`, and renames the replicate models to the `*_mutant.pdb` pattern expected downstream. |
@@ -213,6 +264,18 @@ These files are **not included** in the repository. The crystallographic ligand 
 
 All three inputs come from public databases and can be re-downloaded exactly as used here. Place them in `raw_data/` under the filenames above (or override the corresponding parameter).
 
+```bash
+bash bin/fetch_data.sh          # all three, under the expected filenames
+bash bin/fetch_data.sh --help   # options (--force, --raw-dir)
+```
+
+The script fetches the structure and the ligand straight from RCSB and PubChem, and
+rebuilds the mutation table through the GDC API (`bin/fetch_gdc_mutations.py`, standard
+library only, so it runs before any environment exists). Each file is validated before
+it is saved, so a truncated transfer or an error page cannot pass for an input. The table
+below is the manual route — useful when the GDC API is down, and as the record of where
+each file came from.
+
 | File | Source | How to obtain it |
 |------|--------|------------------|
 | `DYRK1B_AZ191_complex.pdb` | **RCSB PDB, entry [`8C2Z`](https://www.rcsb.org/structure/8C2Z)** — crystal structure of the DYRK1B–AZ191 complex, 1.91 Å resolution. | Download the entry in **PDB format** and save it under this name. |
@@ -239,11 +302,14 @@ All three inputs come from public databases and can be re-downloaded exactly as 
 
 ```bash
 # Standard run (local executor with GPU)
-nextflow run main.nf
+nextflow run main.nf --rotabase /path/to/rotabase.txt
 
 # Resume an interrupted run without recomputing completed steps
-nextflow run main.nf -resume
+nextflow run main.nf --rotabase /path/to/rotabase.txt -resume
 ```
+
+`--rotabase` can be dropped once `ROTABASE` is exported or `rotabase.txt` sits in
+the project root; those are the two defaults the pipeline falls back to.
 
 ---
 
