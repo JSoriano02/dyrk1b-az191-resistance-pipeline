@@ -286,15 +286,17 @@ each file came from.
 
 - **The complex PDB** plays two distinct roles. `CLEAN_STRUCTURE` strips it down to the bare wild-type protein (first chain only, canonical residues only) for FoldX, while the *untouched* original file is passed separately to `REDOCK_VALIDATION` and `DOCKING_GNINA`, which extract the crystallographic ligand from it (`HETATM` records matching `params.ligand_resname`, default `QS0`) to serve as the RMSD reference pose and as the `--autobox_ligand` box centre. The crystal pose is therefore **derived inside the pipeline** — `crystal_ligand.pdb` is not an input you need to supply.
 - **The ligand SDF** is the molecule that actually gets docked, and the bond-order template for the RMSD calculation. Note that the PubChem conformer is a *free* molecule centred near the origin, with no relation to the binding-site coordinates — which is precisely why the search box is defined from the crystallographic ligand rather than from this file.
-- **The mutations TSV** must keep the GDC column names (`consequence`, `protein_change`, `num_ssm_affected_cases`), since `filter_mutations.py` reads them directly. The selection applied to it is a three-step chain, reproducible from any equivalent export:
+- **The mutations TSV** must keep the GDC column names (`consequence`, `protein_change`, `num_ssm_affected_cases`), since `filter_mutations.py` reads them directly. The selection applied to it is a three-step chain:
 
   | Step | Filter | In | Out |
   |------|--------|----|-----|
   | 1 | Missense variants only | 161 | 95 |
   | 2 | Within the resolved kinase domain (residues 78–442) | 95 | 62 |
-  | 3 | Top 3 by number of affected patients | 62 | 3 |
+  | 3 | The variants named in `params.mutations` | 62 | 3 |
 
-  This yielded the three variants analysed here: **E112K** (5 patients), **E243K** (2) and **S115L** (2). Because step 3 ranks by recurrence in a live database, a later GDC export may select a different set.
+  The three analysed here are **E112K** (5 affected cases), **E243K** (2) and **S115L** (2), and they are named explicitly rather than rediscovered on each run. Recurrence does not identify them: E112K aside, those 62 variants carry a long tie at two affected cases — E243K, S115L, R252H, R277H, R324H and T360M among them — so a “top 3 by affected cases” is settled by the row order of whichever export sits on disk, not by the data. A December 2026 export, 182 records against the original 161, ranks R252H and R277H above S115L for that reason alone.
+
+  Selecting by recurrence is still one flag away — `--mutations ''`, with `--top_mutations` setting how many — which is the right switch to throw when the question is *what does the GDC rank highest today*, rather than *what did this analysis study*.
 
 ---
 
@@ -326,7 +328,8 @@ Defined in `nextflow.config` and overridable from the command line (`--parameter
 | `mutations_tsv` | `${raw_dir}/DYRK1B_mutations.tsv` | GDC mutation table (defined in `main.nf`). |
 | `ligand_resname` | `QS0` | Residue name of the crystallographic ligand. |
 | `rotabase` | `$ROTABASE` or `${projectDir}/rotabase.txt` | Location of the FoldX `rotabase.txt` data file. |
-| `top_mutations` | `3` | Number of most frequent missense mutations to analyse. |
+| `mutations` | `'E112K,E243K,S115L'` | Substitutions to analyse, named explicitly. A name absent from the table, or outside the kinase domain, stops the run rather than silently analysing fewer. Set to `''` to select by recurrence instead. |
+| `top_mutations` | `3` | How many of the most frequent missense mutations to analyse, used only when `mutations` is empty. |
 | `foldx_runs` | `5` | FoldX replicates per mutation. |
 | `seed` | `42` | Random seed for GNINA (reproducibility). |
 | `exhaustiveness` | `16` | GNINA search exhaustiveness. |
