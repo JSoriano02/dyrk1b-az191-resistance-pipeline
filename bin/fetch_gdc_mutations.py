@@ -131,12 +131,19 @@ def pick_consequence(hit, gene):
 
 
 def protein_change(gene, aa_change):
-    """Format a residue change the way the GDC portal export does."""
+    """
+    Format a residue change the way the GDC portal export does: "DYRK1B E112K".
+
+    The portal prefixes the gene symbol and writes the substitution bare, with
+    no "p.", so any prefix the API supplies is dropped here. A table rebuilt by
+    this script and one exported by hand then carry identical labels, which is
+    what ends up in filtered_mutations.csv and in the figures.
+    """
     change = (aa_change or "").strip()
     if not change:
         return ""
-    if not change.startswith("p."):
-        change = f"p.{change}"
+    if change.startswith("p."):
+        change = change[2:]
     return f"{gene} {change}"
 
 

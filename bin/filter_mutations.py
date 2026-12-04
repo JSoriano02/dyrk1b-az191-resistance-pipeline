@@ -12,7 +12,7 @@ def extract_position(change_str) -> int:
     """
     Extracts the residue number from a GDC 'protein_change' value.
 
-    GDC writes these as two whitespace-separated fields, e.g. "DYRK1B p.E112K",
+    GDC writes these as two whitespace-separated fields, e.g. "DYRK1B E112K",
     so the residue number is the first run of digits in the second field.
     Returns -1 when no position can be read, which excludes the row downstream.
     """
