@@ -214,11 +214,9 @@ def main():
         writer.writerows(rows)
 
     missense = sum(1 for row in rows if "missense" in row["consequence"].lower())
-    print(
-        f"{args.gene}: {len(rows)} mutations written to {args.output} "
-        f"({missense} missense).",
-        file=sys.stderr,
-    )
+    # The caller writes to a temporary path and reports the final location,
+    # so naming a path here would only ever name the wrong one.
+    print(f"{args.gene}: {len(rows)} mutations ({missense} missense)", file=sys.stderr)
 
 
 if __name__ == "__main__":

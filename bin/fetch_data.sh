@@ -150,7 +150,7 @@ if needs_download "${RAW_DIR}/${GENE}_mutations.tsv"; then
                 --gene "${GENE}" --output "${tmp_tsv}"; then
             chmod 644 "${tmp_tsv}"
             mv "${tmp_tsv}" "${RAW_DIR}/${GENE}_mutations.tsv"
-            info "${GENE}_mutations.tsv written ($(( $(wc -l <"${RAW_DIR}/${GENE}_mutations.tsv") - 1 )) mutations)"
+            info "${GENE}_mutations.tsv written"
         else
             rm -f "${tmp_tsv}"
             gdc_manual_instructions
